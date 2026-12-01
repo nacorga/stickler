@@ -38,7 +38,7 @@ The only build is `build:ui`; there is no lint or formatter step configured.
 
 Tests sit next to their source (`foo.mjs` → `foo.test.mjs`) and run hooks as real child processes, the way Claude Code does:
 
-- `lib/testing.mjs` — `project(files)` makes a temp dir; `runHook` / `runExit` / `runJson` run a hook for the JSON-style, exit-code-style and non-`hookSpecificOutput` hooks respectively.
+- `lib/testing.mjs` — `project(files)` makes a temp dir; `runHook` / `runExit` / `runJson` run a hook for the JSON-style, exit-code-style and non-`hookSpecificOutput` hooks respectively, under a sandbox `HOME` unless the caller passes one or the test already moved `process.env.HOME` (so no hook writes to the real `~/.claude`).
 - `test/cases-runner.mjs` — builds a sandbox git repo plus a worktree, a sandbox `HOME`, and puts `test/stubs/gh` first on `PATH` (it answers fixed PR bases: 1→`main`, 2→`develop`, 3, 4, and env-driven `pr checks`/`pr list`). Bash-guard behaviour is mostly specified as `test/cases/*.cases` tables: optional `CONFIG|{json}`, then `BLOCK|<cmd>` / `ALLOW|@<branch>|<cmd>` / `ALLOW|@wt:<branch>|<cmd>` lines. Add a guard rule by adding lines there.
 
 ## Documents
