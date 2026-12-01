@@ -216,7 +216,7 @@ written to an env file) are replaced with `[redacted]`. No tool output, no
 prompt and no file content is kept: of a result, only whether the call
 failed and, for a command, its exit code; of a prompt, only the name of the
 slash command it opens with, such as `stickler:gates`. A session's start, each
-prompt and each turn's end also keep the session's title as Claude Code
+prompt, each turn's end and its end also keep the session's title as Claude Code
 shows it, the one chosen with `/rename` or else the one it words from the
 first prompt, redacted and cut to 120 characters, and the branch; to read
 the title from the session's transcript, the offset read so far and the

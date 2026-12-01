@@ -84,7 +84,7 @@ describe("watch-event.mjs", () => {
 });
 
 describe("the session's name", () => {
-  it("names the title and the branch on a prompt and a turn's end, not on a call", async () => {
+  it("names the title and the branch on a prompt, a turn's end and the session's end, not on a call", async () => {
     const s = sandbox();
     execFileSync("git", ["init", "-q", "-b", "feat/cart"], { cwd: s.dir });
     const transcript = path.join(s.dir, "transcript.jsonl");
@@ -98,6 +98,10 @@ describe("the session's name", () => {
     expect(call).not.toHaveProperty("title");
     expect(call).not.toHaveProperty("branch");
     expect(stop).toMatchObject({ event: "Stop", title: "cart-fix", branch: "feat/cart" });
+    // `/rename` fires no hook (harness fact 30): a rename before leaving shows at the session's end.
+    appendFileSync(transcript, `${JSON.stringify({ type: "custom-title", customTitle: "cart-done" })}\n`);
+    await s.fire({ hook_event_name: "SessionEnd", reason: "prompt_input_exit", transcript_path: transcript });
+    expect(s.lines().at(-1)).toMatchObject({ event: "SessionEnd", title: "cart-done", branch: "feat/cart" });
     const dir = path.join(s.watch, readdirSync(s.watch)[0]);
     expect(statSync(path.join(dir, "s1.title.json")).mode & 0o777).toBe(0o600);
   });

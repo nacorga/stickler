@@ -31,7 +31,8 @@ Fact 26 was read on 2026-11-23 from [hooks].
 Facts 27 and 28 were read on 2026-11-24 from [hooks] and [env-vars].
 Fact 29 was read on 2026-11-25 from [hooks], [permissions] and
 [permission-modes]=https://code.claude.com/docs/en/permission-modes.md.
-Fact 30 was observed on 2026-12-01 in local transcripts of Claude Code 2.1.333.
+Fact 30 was observed on 2026-12-01 in local transcripts of Claude Code 2.1.333,
+and proved live that day.
 
 | # | Fact | Status |
 |---|---|---|
@@ -63,7 +64,7 @@ Fact 30 was observed on 2026-12-01 in local transcripts of Claude Code 2.1.333.
 | 27 | A `UserPromptSubmit` hook adds context beside the prompt | VERIFIED |
 | 28 | `CLAUDE_PID` in a session's subprocesses; `SessionStart` sources; `SessionEnd` reasons and its 1.5-second budget | VERIFIED |
 | 29 | A `PreToolUse` hook's `"ask"` on Edit and Write prompts the user, with its reason | VERIFIED, in the default and auto modes; denied in `-p` with no one to answer; in `bypassPermissions` and `acceptEdits` NOT DOCUMENTED, held in both PROVED LIVE in `-p` mode |
-| 30 | A session's title in its transcript: `custom-title` and `ai-title` lines | NOT DOCUMENTED; observed, a fallback to `session_title` |
+| 30 | A session's title in its transcript: `custom-title` and `ai-title` lines; `/rename` fires no hook | NOT DOCUMENTED; observed, a fallback to `session_title`; PROVED LIVE in `-p` mode |
 
 ## 1. `${CLAUDE_PLUGIN_ROOT}` in hook commands: VERIFIED
 
@@ -1271,7 +1272,15 @@ the title is the last `customTitle` of the whole file, else its last
 `aiTitle`, and the file is read incrementally from an offset kept beside the
 watch log rather than by its tail.
 
-Not verified: whether `/rename` fires any hook. Watch reads the title at
-`SessionStart`, at each prompt and at each `Stop`, so a rename shows from the
+PROVED LIVE on 2026-12-01 with Claude Code 2.1.333 in `-p` mode, in a
+sandbox repository with watch on: `claude -p "/rename prueba-rename"` ran
+as a local command (`"local_command":"rename"`, no model turn) and wrote one
+`custom-title` line to the transcript, while the watch log got only
+`SessionStart` and `SessionEnd`: `/rename` fires neither `UserPromptSubmit`
+nor `Stop`. Resuming that session with a prompt, the `SessionStart`
+(`source` `resume`), `UserPromptSubmit` and `Stop` lines each carried
+`"title":"prueba-rename"`. So watch reads the title at `SessionStart`, at
+each prompt, at each `Stop` and at `SessionEnd`, and a rename shows from the
 next of those; the generated title, worded during the first turn, from that
-turn's `Stop`.
+turn's `Stop`. An interactive session is not proved; nothing documents
+`/rename` firing a hook there either.
