@@ -79,7 +79,7 @@ Every key is documented once, with its default, in [docs/config.md](docs/config.
 | Bash | a push of a commit whose gates have not passed | `gates.requireBeforePush`, `gates.run` |
 | Bash | pushing tags that match a pattern, `--tags`, `--follow-tags` | `guard.blockedTagPatterns` |
 | Bash | `npm publish`, `pnpm publish` | `guard.publishBan` |
-| Bash | moving the main checkout off the integration branch, or a commit, merge, cherry-pick or revert on it there (a `--ff-only` merge passes), deleting an unmerged branch | `branches.integration` |
+| Bash | moving the main checkout off the integration branch, or a commit, merge, cherry-pick or revert on it there (a `--ff-only` merge passes; a `cd` or `-C` to a literal path outside the main checkout is not the main checkout when the directory exists, or when an earlier `mkdir`, `git init` or `git clone` in the same line creates it), deleting an unmerged branch | `branches.integration` |
 | Bash | any command that matches a pattern the repository adds, with the case or line flags it names | `guard.extraDeny` |
 | Bash | a write or a command that runs, from a read-only agent | `judges.skill` |
 | Agent | a fork dispatch; a `general-purpose` Opus dispatch with no `Heavy: <path> <slice>` line, or whose slice's line does not say heavy, or a second one for a slice already built on Opus unless the line says `heavy fixes`; completes a dispatch with the guardrails block, and sets the default model and effort | `dispatch.*` |

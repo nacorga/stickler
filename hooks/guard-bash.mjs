@@ -8,7 +8,10 @@
  * at a command position (start of a line, or after `; & | (`), so a commit
  * message that describes a rule is not the rule. Scope is accidents; a
  * deliberately obfuscated form (`bash -c "git push ..."`) is out of it, and
- * every refusal is logged to ~/.claude/blocked-commands.log anyway.
+ * every refusal is logged to ~/.claude/blocked-commands.log anyway. The one
+ * place it reads a little further is the question "is the target the main
+ * checkout?" (`mainCheckoutTarget`): a literal `cd` / `-C` path, with the
+ * variables assigned earlier in the line expanded.
  *
  * Exit 0 allows; exit 2 refuses, with the reason on stderr for the model.
  */
@@ -77,17 +80,80 @@ const baseAllowed = (b) => allowedBases.some((g) => g.test(b));
  * The hook runs in its own cwd, not necessarily the repository a command
  * targets: a worktree sits beside it, and a command reaches it with `cd` or
  * `git -C`. The directory is the last `-C <path>`, else the last `cd`, else
- * the hook's own. One that does not resolve (an unexpanded variable) falls back
- * and still checks: allowing on a typo would be a silent bypass.
+ * the hook's own. One that does not resolve (an unexpanded variable, a
+ * directory the line has yet to create) falls back and still checks: allowing
+ * on a typo would be a silent bypass. `targetDir` is what the rules that run
+ * git in the directory use; `mainCheckoutTarget` answers only "is the target
+ * the main checkout?" and looks further, see below.
  */
+const expandHome = (d) => unquote(d).replace(/^~/, os.homedir());
+const lastMatch = (src) => all(src).at(-1);
 function targetDir() {
-  const expand = (d) => unquote(d).replace(/^~/, os.homedir());
-  const last = (src) => all(src).at(-1)?.[1];
-  const c = last(String.raw`git${S}+-C${S}+(\S+)`);
-  if (c && isDir(expand(c))) return expand(c);
-  const cd = last(String.raw`${POS}cd${S}+([^;&|\n]+)`);
-  if (cd && isDir(expand(cd.trim()))) return expand(cd.trim());
+  const c = lastMatch(String.raw`git${S}+-C${S}+(\S+)`)?.[1];
+  if (c && isDir(expandHome(c))) return expandHome(c);
+  const cd = lastMatch(String.raw`${POS}cd${S}+([^;&|\n]+)`)?.[1];
+  if (cd && isDir(expandHome(cd.trim()))) return expandHome(cd.trim());
   return ".";
+}
+
+// A line that makes a repository and works in it (`SP=/x; mkdir -p $SP/r && cd
+// $SP/r && git init && git checkout --detach`) names a target that does not
+// exist yet when the hook runs, so `targetDir` says "." and the main checkout
+// is refused for what happens elsewhere. For this question only, a target is
+// read from the command when it is literal: `$VAR` / `${VAR}` expand from the
+// plain assignments (`V=x;`, `V=x &&`, `export V=x;`) that precede the `cd` or
+// `-C` in the line, never from the environment, and a relative path resolves
+// against the hook's cwd. A literal path that exists outside the main checkout
+// is not it; one that does not exist is not it only when an earlier command of
+// the same line creates it (`mkdir` of it or of a path under it, `git init
+// <path>`, `git clone <src> <path>`), since `cd /typo; git checkout` runs the
+// checkout where it stood. What still holds `$` or a backtick, or names a
+// directory nothing creates, falls back to `targetDir`.
+function mainCheckoutTarget() {
+  const dir = targetDir();
+  const at = lastMatch(String.raw`git${S}+-C${S}+(\S+)`) ?? lastMatch(String.raw`${POS}cd${S}+([^;&|\n]+)`);
+  const fallback = { dir, main: isMainCheckout(dir) };
+  if (!at) return fallback;
+  // The line's own assignments before `idx`, then `$V` / `${V}` / `~` expanded;
+  // null when anything unresolved is left.
+  const resolveAt = (idx, text) => {
+    const vars = {};
+    const sub = (t) => t.replace(/\$\{(\w+)\}|\$(\w+)/g, (whole, x, y) => vars[x ?? y] ?? whole);
+    for (const m of all(String.raw`${POS}(?:export${S}+)?([A-Za-z_][A-Za-z0-9_]*)=([^\s;&|]*)`)) {
+      if (m.index >= idx) break;
+      vars[m[1]] = sub(unquote(m[2]));
+    }
+    const out = sub(expandHome(text.trim()));
+    return !out || /[$`]/.test(out) ? null : path.resolve(out);
+  };
+  const abs = resolveAt(at.index, at[1]);
+  if (!abs) return fallback;
+  if (isDir(abs)) return { dir: abs, main: isMainCheckout(abs) };
+  // Not there yet. A cd that fails leaves the next command running where it
+  // was, so the target counts only when an earlier command of the line makes it:
+  // a `mkdir` of it or of a path under it, `git init <path>`, `git clone <src> <path>`.
+  const arg = (ws) => positional(ws).map((w) => unquote(w));
+  const made = [
+    ...all(String.raw`${POS}mkdir\b(${ARGS})`).map((m) => [m.index, arg(words(m[1]))]),
+    ...all(String.raw`${GIT}init\b(${ARGS})`).map((m) => [m.index, arg(words(m[1])).slice(-1)]),
+    ...all(String.raw`${GIT}clone\b(${ARGS})`).map((m) => [m.index, arg(words(m[1])).slice(1, 2)]),
+  ].filter(([i]) => i < at.index);
+  const created = made.some(([i, paths]) =>
+    paths.some((t) => {
+      const c = resolveAt(i, t);
+      return c && (c === abs || c.startsWith(abs + path.sep));
+    }),
+  );
+  if (!created) return fallback;
+  // Its nearest existing ancestor, real, says where it will be.
+  let up = abs;
+  while (!existsSync(up)) up = path.dirname(up);
+  const where = path.join(realpathSync(up), path.relative(up, abs));
+  const common = git(".", "rev-parse", "--path-format=absolute", "--git-common-dir");
+  if (!common) return fallback;
+  const root = realpathSync(path.dirname(common));
+  const inside = where === root || where.startsWith(root + path.sep);
+  return inside ? fallback : { dir, main: false };
 }
 const branchOf = (dir) => git(dir, "rev-parse", "--abbrev-ref", "HEAD") ?? "";
 
@@ -249,8 +315,8 @@ function switchesBranch(dir) {
 }
 
 if (has(String.raw`${GIT}(?:switch|checkout)\b|${GH}pr${S}+checkout\b`)) {
-  const dir = targetDir();
-  if (isMainCheckout(dir) && switchesBranch(dir)) {
+  const { dir, main } = mainCheckoutTarget();
+  if (main && switchesBranch(dir)) {
     refuse("main-checkout", `BLOCKED: this moves the main checkout off ${integration}, under every session working in it. Branch work goes in a worktree: node "${process.env.CLAUDE_PLUGIN_ROOT ?? "<plugin>"}/cli/stickler.mjs" worktree <branch> cuts one from origin/${integration}, with worktree.copy and worktree.install. Going back to ${integration} is allowed.`);
   }
 }
@@ -263,8 +329,8 @@ const writesCommit = all(String.raw`${GIT}(commit|merge|cherry-pick|revert)(?=${
   ([, verb, args]) => !words(args).some((w) => ENDS[verb]?.includes(w)),
 );
 if (writesCommit) {
-  const dir = targetDir();
-  if (isMainCheckout(dir) && branchOf(dir) === integration) {
+  const { dir, main } = mainCheckoutTarget();
+  if (main && branchOf(dir) === integration) {
     refuse("main-checkout", `BLOCKED: this writes a commit on ${integration} in the main checkout, under every session working in it. Commit in your branch's worktree (cd into it, or git -C <worktree>); node "${process.env.CLAUDE_PLUGIN_ROOT ?? "<plugin>"}/cli/stickler.mjs" worktree <branch> cuts one from origin/${integration}. A fast-forward to origin/${integration} (git merge --ff-only) is allowed.`);
   }
 }
