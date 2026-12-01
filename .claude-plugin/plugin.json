@@ -1,6 +1,6 @@
 {
   "name": "stickler",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Guard hooks, read-only judges, gates before a push and docs that outrank code, configured by one file per repository.",
   "author": { "name": "Ignacio Cortés" },
   "homepage": "https://github.com/nacorga/stickler",
