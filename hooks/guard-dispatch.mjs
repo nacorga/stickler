@@ -29,7 +29,7 @@
  *   costs no turn where a refusal costs one. Whitespace may differ; the text
  *   may not. A read-only type (lib/agent-types.mjs) dispatches without it.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PLUGIN_ROOT, isReadOnlyType, lacksSendMessage } from "../lib/agent-types.mjs";
 import { configFor, decide, deny, readInput } from "../lib/hook.mjs";
@@ -65,7 +65,15 @@ if (dispatch.heavyMarker && type === "general-purpose" && /opus/iu.test(tool.mod
       `A general-purpose dispatch on Opus needs a line \`Heavy: <path> <slice>\` naming the plan and the slice it marks heavy, as in \`Heavy: docs/plan.md B\` (stickler \`dispatch.heavyMarker\`). Without one, dispatch it with no model: it runs on ${dispatch.defaultModel}.`,
     );
   }
-  const line = sliceLine(heavy[1], heavy[2]);
+  // A plan written in a worktree is not in the checkout a relative path
+  // resolves against; "has no line" would send the reader to a line that is right.
+  const plan = path.resolve(root, heavy[1]);
+  if (!existsSync(plan)) {
+    deny(
+      `${plan} does not exist, so slice ${heavy[2]} cannot be read as heavy (stickler \`dispatch.heavyMarker\`). Name the plan by an absolute path, or by the path in the checkout that holds it, such as the worktree it was written in.`,
+    );
+  }
+  const line = sliceLine(plan, heavy[2]);
   if (!line || !/heavy/iu.test(line)) {
     deny(
       `${heavy[1]} has no line for slice ${heavy[2]} that says "heavy" (stickler \`dispatch.heavyMarker\`): a slice is a table row whose first cell starts with its id, or a checklist item \`- [ ] **<slice> ·\`. Mark the slice heavy there, or dispatch it with no model: it runs on ${dispatch.defaultModel}.`,
@@ -130,11 +138,11 @@ function guardrails() {
   }
 }
 
-/** The line of `slice` in the plan at `file`: a table row led by its id, or a checklist item `**<slice> ·`. */
+/** The line of `slice` in the plan at the absolute path `file`: a table row led by its id, or a checklist item `**<slice> ·`. */
 function sliceLine(file, slice) {
   let text;
   try {
-    text = readFileSync(path.resolve(root, file), "utf8");
+    text = readFileSync(file, "utf8");
   } catch {
     return undefined;
   }
