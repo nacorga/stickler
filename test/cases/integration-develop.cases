@@ -186,6 +186,29 @@ ALLOW|@wt:feat/wt|git switch -c feat/other
 ALLOW|@wt:feat/wt|git checkout -b feat/other2
 ALLOW|@wt:feat/wt|git checkout main
 ALLOW|@wt:feat/wt|gh pr checkout 12
+# Nor does it take a commit there: a session whose shell drifted back from its
+# worktree would land the commit on develop.
+BLOCK|@develop|git commit -m x
+BLOCK|@develop|git commit -a -m x
+BLOCK|@develop|git commit --amend --no-edit
+BLOCK|@develop|git -C . commit -m x
+BLOCK|@develop|git add . && git commit -m x
+BLOCK|@develop|git merge feat/x
+BLOCK|@develop|git merge --no-ff feat/x
+BLOCK|@develop|git cherry-pick abc123
+BLOCK|@develop|git revert HEAD
+BLOCK|@develop|git cherry-pick --continue
+BLOCK|@develop|git merge --abort; git commit -m x
+# A fast-forward to origin writes no commit; ending an operation writes none either.
+ALLOW|@develop|git merge --ff-only origin/develop
+ALLOW|@develop|git merge --abort
+ALLOW|@develop|git cherry-pick --abort
+ALLOW|@develop|git revert --quit
+ALLOW|@develop|git commit-graph write
+ALLOW|@develop|git status
+ALLOW|@develop|git pull
+ALLOW|@feat/x|git commit -m x
+ALLOW|@wt:feat/wt|git commit -m x
 
 # -- deleting a branch: only once its pull request merged at its tip -----------------
 # The sandbox has no GitHub to answer and no remote to read, so every forced delete
