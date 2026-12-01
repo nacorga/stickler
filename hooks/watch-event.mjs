@@ -26,8 +26,8 @@ try {
     process.exit(0);
   }
   if (config.watch.enabled) {
-    const { append, repoKey, toRecord } = await import("../lib/watch/record.mjs");
-    append(input, config, toRecord(input, config));
+    const { append, observe, repoKey } = await import("../lib/watch/record.mjs");
+    append(input, config, observe(input, config));
     if (input.hook_event_name === "SessionStart") {
       // The page opens once per machine: a connected tab follows the new session.
       const { ensureServer, openTab, pageUrl } = await import("../lib/watch/launch.mjs");

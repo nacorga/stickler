@@ -177,7 +177,9 @@ safety rule stopped by guard (`guard-bash ×1`), how many actions failed
 last.
 
 On the left, the sessions on record, grouped by repository, live ones first,
-each with its start, its state and how many tasks it had; the tab follows the
+each with its title (its start until it has one), its start, its branch, its
+state and how many tasks it had; the header names the session shown by the
+same title and branch. The tab follows the
 newest until one is picked. Under the graph, a timeline: a past session opens
 at its end, on its summary card, and the slider moves through it line by line, the graph and the
 feeds drawn as they stood at that point; *Play* replays it from the start,
@@ -213,7 +215,12 @@ search pattern, a URL, a task's subject, a subagent's errand. Secrets in them
 written to an env file) are replaced with `[redacted]`. No tool output, no
 prompt and no file content is kept: of a result, only whether the call
 failed and, for a command, its exit code; of a prompt, only the name of the
-slash command it opens with, such as `stickler:gates`. The page is served to `127.0.0.1` only,
+slash command it opens with, such as `stickler:gates`. A session's start, each
+prompt, each turn's end and its end also keep the session's title as Claude Code
+shows it, the one chosen with `/rename` or else the one it words from the
+first prompt, redacted and cut to 120 characters, and the branch; to read
+the title from the session's transcript, the offset read so far and the
+titles found sit beside the log in `<session id>.title.json`. The page is served to `127.0.0.1` only,
 with a random token in its address. A session is kept for 30 days after its
 last line (`watch.retentionDays`): the server deletes older ones when it
 starts and once a day, and never one that wrote within the last 30 minutes.

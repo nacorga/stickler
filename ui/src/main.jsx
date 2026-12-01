@@ -162,21 +162,29 @@ function Sessions({ sessions, chosen, pick }) {
               {label.tag ? <span className="tag">{label.tag}</span> : null}
             </h3>
             <ul>
-              {g.list.map((x) => (
-                <li key={key(x)}>
-                  <button type="button" className={chosen && key(chosen) === key(x) ? "chosen" : ""} onClick={() => pick(x)}>
-                    <span className="top">
-                      <span className="start">{when(x.startedAt ?? x.updatedAt)}</span>
-                      {x.name && x.name !== label.name ? <span className="checkout">{x.name}</span> : null}
-                    </span>
-                    <span className={`state ${x.state}`}>
-                      <span className="dot" />
-                      {w.state[x.state]}
-                    </span>
-                    <span className="tasks">{x.tasks ? w.tasks(x.tasks) : w.noTasks}</span>
-                  </button>
-                </li>
-              ))}
+              {g.list.map((x) => {
+                const start = when(x.startedAt ?? x.updatedAt);
+                // The branch names where it ran; a log written before branches were kept falls back to its checkout.
+                const where = x.branch ?? (x.name && x.name !== label.name ? x.name : null);
+                return (
+                  <li key={key(x)}>
+                    <button type="button" className={chosen && key(chosen) === key(x) ? "chosen" : ""} onClick={() => pick(x)}>
+                      <span className="name" title={x.title ?? undefined}>{x.title ?? start}</span>
+                      {x.title || where ? (
+                        <span className="meta">
+                          {x.title ? <span>{start}</span> : null}
+                          {where ? <span className="branch">{where}</span> : null}
+                        </span>
+                      ) : null}
+                      <span className={`state ${x.state}`}>
+                        <span className="dot" />
+                        {w.state[x.state]}
+                      </span>
+                      <span className="tasks">{x.tasks ? w.tasks(x.tasks) : w.noTasks}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         );
@@ -412,7 +420,9 @@ function App() {
           <span className="dot" />
           {chosen ? w.state[s.state] : w.waiting}
         </span>
+        {s.title ? <span className="title" title={s.title}>{s.title}</span> : null}
         {s.repo ? <span className="repo">{s.repo}</span> : null}
+        {s.branch ? <span className="branch">{s.branch}</span> : null}
         {lost ? <span className="lost">{w.lost}</span> : null}
         <span className="spacer" />
         {selected || manual || t.pos != null ? (

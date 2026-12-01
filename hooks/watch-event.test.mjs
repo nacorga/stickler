@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PLUGIN_ROOT } from "../lib/agent-types.mjs";
@@ -79,6 +80,40 @@ describe("watch-event.mjs", () => {
     expect(read).not.toHaveProperty("exitCode");
     const raw = readFileSync(path.join(s.watch, readdirSync(s.watch)[0], "s1.jsonl"), "utf8");
     for (const out of ["all 12 passed", "secret detail", "does not exist"]) expect(raw).not.toContain(out);
+  });
+});
+
+describe("the session's name", () => {
+  it("names the title and the branch on a prompt, a turn's end and the session's end, not on a call", async () => {
+    const s = sandbox();
+    execFileSync("git", ["init", "-q", "-b", "feat/cart"], { cwd: s.dir });
+    const transcript = path.join(s.dir, "transcript.jsonl");
+    writeFileSync(transcript, `${JSON.stringify({ type: "ai-title", aiTitle: "Fix the cart" })}\n`);
+    await s.fire({ hook_event_name: "UserPromptSubmit", prompt: "fix it", transcript_path: transcript });
+    await s.fire({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "a" }, tool_use_id: "t", transcript_path: transcript });
+    appendFileSync(transcript, `${JSON.stringify({ type: "custom-title", customTitle: "cart-fix" })}\n${JSON.stringify({ type: "ai-title", aiTitle: "Fix the cart" })}\n`);
+    await s.fire({ hook_event_name: "Stop", transcript_path: transcript });
+    const [prompt, call, stop] = s.lines();
+    expect(prompt).toMatchObject({ event: "UserPromptSubmit", title: "Fix the cart", branch: "feat/cart" });
+    expect(call).not.toHaveProperty("title");
+    expect(call).not.toHaveProperty("branch");
+    expect(stop).toMatchObject({ event: "Stop", title: "cart-fix", branch: "feat/cart" });
+    // `/rename` fires no hook (harness fact 30): a rename before leaving shows at the session's end.
+    appendFileSync(transcript, `${JSON.stringify({ type: "custom-title", customTitle: "cart-done" })}\n`);
+    await s.fire({ hook_event_name: "SessionEnd", reason: "prompt_input_exit", transcript_path: transcript });
+    expect(s.lines().at(-1)).toMatchObject({ event: "SessionEnd", title: "cart-done", branch: "feat/cart" });
+    const dir = path.join(s.watch, readdirSync(s.watch)[0]);
+    expect(statSync(path.join(dir, "s1.title.json")).mode & 0o777).toBe(0o600);
+  });
+
+  it("falls back to session_title, and keeps the line when the transcript cannot be read", async () => {
+    const s = sandbox();
+    await s.fire({ hook_event_name: "Stop", session_title: "Named at start", transcript_path: path.join(s.dir, "missing.jsonl") });
+    await s.fire({ hook_event_name: "Stop", transcript_path: s.dir });
+    const [named, bare] = s.lines();
+    expect(named).toMatchObject({ event: "Stop", title: "Named at start" });
+    expect(bare).toMatchObject({ event: "Stop" });
+    expect(bare).not.toHaveProperty("title");
   });
 });
 

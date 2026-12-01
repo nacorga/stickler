@@ -104,7 +104,7 @@ function summaryOf(file, st) {
 
 /**
  * Every session log, newest first, each with what the sessions list shows:
- * its start, its state and its task count.
+ * its start, its state, its task count, its title and its branch.
  */
 function sessions() {
   const out = [];
@@ -130,6 +130,8 @@ function sessions() {
           startedAt: sum.startedAt,
           state: stateAt(sum, Date.now(), idleMs),
           tasks: sum.tasks,
+          title: sum.title ?? null,
+          branch: sum.branch ?? null,
         });
       } catch {}
     }
