@@ -260,3 +260,58 @@ describe("a push needs the gates", { timeout: 30000 }, () => {
     box.cleanup();
   });
 });
+
+describe("a command that reaches into another repository", () => {
+  const a = sandbox({ config: { branches: { allowedPrBases: ["main", "stage"] } } }); // integration main
+  const b = sandbox({ config: { branches: { integration: "develop", allowedPrBases: ["develop"] } } });
+  const bad = sandbox({ config: { branches: { integration: 3 } } });
+  afterAll(() => [a, b, bad].forEach((x) => x.cleanup()));
+  const pr = (base) => `gh pr create --base ${base} --title t`;
+
+  it("is judged by the target's configuration, not the session's", () => {
+    expect(a.run(`cd ${b.repo} && ${pr("develop")}`).status).toBe(0);
+    expect(a.run(`git -C ${b.repo} status && ${pr("develop")}`).status).toBe(0);
+    expect(a.run(`cd ${b.wt} && ${pr("develop")}`).status).toBe(0);
+    // ...and the same session's config still refuses it at home.
+    expect(a.run(pr("develop")).status).toBe(2);
+  });
+
+  it("refuses what the target's own rules refuse", () => {
+    expect(a.run(pr("stage")).status).toBe(0);
+    const { status, stderr } = a.run(`cd ${b.repo} && ${pr("stage")}`);
+    expect(status).toBe(2);
+    expect(stderr).toContain("a pull request against 'stage'");
+  });
+
+  it("refuses when the target's configuration is unusable", () => {
+    const { status, stderr } = a.run(`cd ${bad.repo} && git status`);
+    expect(status).toBe(2);
+    expect(stderr).toContain("repository this command targets");
+    expect(stderr).toContain("branches.integration: expected a string");
+  });
+
+  it("keeps the session's configuration for a worktree of its own repository", () => {
+    expect(a.run(`cd ${a.wt} && ${pr("main")}`).status).toBe(0);
+    expect(a.run(`cd ${a.wt} && ${pr("develop")}`).status).toBe(2);
+  });
+
+  it("keeps the session's configuration for a directory in no repository", () => {
+    expect(a.run(`cd ${a.dir} && ${pr("main")}`).status).toBe(0);
+    expect(a.run(`cd ${a.dir} && ${pr("develop")}`).status).toBe(2);
+  });
+
+  it("reads the push record of the target repository", () => {
+    const gated = sandbox({ config: { gates: { run: [{ name: "g", command: "true" }] } } });
+    const plain = sandbox({ config: { gates: { run: [] } } });
+    // The session's repo has no gates, the target's require them and none passed.
+    gated.run("true"); // puts its worktree on `topic`
+    gated.git(gated.wt, "commit", "-q", "--allow-empty", "-m", "work");
+    const sha = gated.git(gated.wt, "rev-parse", "HEAD");
+    const push = `cd ${gated.wt} && git push origin topic`;
+    expect(plain.run(push).status).toBe(2);
+    writeFileSync(path.join(gated.commonDir, "stickler-gates-passed"), `${sha}\n`);
+    expect(plain.run(push).status).toBe(0);
+    gated.cleanup();
+    plain.cleanup();
+  });
+});

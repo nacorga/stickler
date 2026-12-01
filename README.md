@@ -71,6 +71,9 @@ printed apart, after them, so the judge is not told what to find.
 ## What each guard refuses
 
 Every key is documented once, with its default, in [docs/config.md](docs/config.md).
+A Bash command that `cd`s or uses `git -C` into another repository (a worktree of
+the session's own does not count) is judged by that repository's
+`.claude/stickler.json`; if it does not load, the command is refused.
 
 | Guard | Refuses | Key |
 |---|---|---|
@@ -112,7 +115,7 @@ session's `CLAUDE_PID`, which is inherited: a tmux server, a build daemon or an
 editor launched from a session's shell carries it too, and `reap.keep` is what
 keeps such a process running.
 
-An invalid `.claude/stickler.json` refuses every guarded call and names each
+An invalid `.claude/stickler.json` refuses every guarded call (a Bash command that targets another repository, the one in that repository) and names each
 problem; the optional pre-push hook refuses a push on a file it cannot read or
 parse, or whose keys it reads have the wrong type. A guard stops accidents, not
 a determined attempt: every Bash refusal is also logged to

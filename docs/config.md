@@ -13,6 +13,12 @@ Types: a *path prefix* is matched against repository-relative paths with
 `startsWith`; a *glob* is a `*`/`**` pattern; a *regex* is a JavaScript regular
 expression source, compiled with the `u` flag. Every string is non-empty.
 
+The Bash guard reads the file of the repository a command targets: after a `cd`
+or `git -C` into another repository (a worktree of the session's own is the same
+repository) every `branches.*`, `gates.*`, `guard.*` and `merge.*` rule of that
+command is that repository's, and a file there that does not load refuses it. A
+target in no repository keeps the session's file.
+
 Defaults that depend on `branches.integration` are written `<integration>`.
 
 ## `requires`
