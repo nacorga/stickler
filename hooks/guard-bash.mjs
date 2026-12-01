@@ -255,6 +255,20 @@ if (has(String.raw`${GIT}(?:switch|checkout)\b|${GH}pr${S}+checkout\b`)) {
   }
 }
 
+// Nor does it take a commit on the integration branch: a session whose shell
+// drifted back from its worktree would land its commit there. A fast-forward
+// writes no commit, and ending an operation writes none; `--continue` does.
+const ENDS = { merge: ["--ff-only", "--abort", "--quit"], "cherry-pick": ["--abort", "--quit", "--skip"], revert: ["--abort", "--quit", "--skip"] };
+const writesCommit = all(String.raw`${GIT}(commit|merge|cherry-pick|revert)(?=${S}|$)(${ARGS})`).some(
+  ([, verb, args]) => !words(args).some((w) => ENDS[verb]?.includes(w)),
+);
+if (writesCommit) {
+  const dir = targetDir();
+  if (isMainCheckout(dir) && branchOf(dir) === integration) {
+    refuse("main-checkout", `BLOCKED: this writes a commit on ${integration} in the main checkout, under every session working in it. Commit in your branch's worktree (cd into it, or git -C <worktree>); node "${process.env.CLAUDE_PLUGIN_ROOT ?? "<plugin>"}/cli/stickler.mjs" worktree <branch> cuts one from origin/${integration}. A fast-forward to origin/${integration} (git merge --ff-only) is allowed.`);
+  }
+}
+
 /* -- deleting a branch ------------------------------------------------------ */
 
 // A branch is deleted only once GitHub shows its pull request merged with the
