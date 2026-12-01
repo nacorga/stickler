@@ -103,23 +103,49 @@ function targetDir() {
 // read from the command when it is literal: `$VAR` / `${VAR}` expand from the
 // plain assignments (`V=x;`, `V=x &&`, `export V=x;`) that precede the `cd` or
 // `-C` in the line, never from the environment, and a relative path resolves
-// against the hook's cwd. A literal path outside the main checkout, existing or
-// not, is not it. What still holds `$` or a backtick falls back to `targetDir`.
+// against the hook's cwd. A literal path that exists outside the main checkout
+// is not it; one that does not exist is not it only when an earlier command of
+// the same line creates it (`mkdir` of it or of a path under it, `git init
+// <path>`, `git clone <src> <path>`), since `cd /typo; git checkout` runs the
+// checkout where it stood. What still holds `$` or a backtick, or names a
+// directory nothing creates, falls back to `targetDir`.
 function mainCheckoutTarget() {
   const dir = targetDir();
   const at = lastMatch(String.raw`git${S}+-C${S}+(\S+)`) ?? lastMatch(String.raw`${POS}cd${S}+([^;&|\n]+)`);
   const fallback = { dir, main: isMainCheckout(dir) };
   if (!at) return fallback;
-  const vars = {};
-  for (const m of all(String.raw`${POS}(?:export${S}+)?([A-Za-z_][A-Za-z0-9_]*)=([^\s;&|]*)`)) {
-    if (m.index >= at.index) break;
-    vars[m[1]] = unquote(m[2]).replace(/\$\{(\w+)\}|\$(\w+)/g, (whole, a, b) => vars[a ?? b] ?? whole);
-  }
-  const raw = expandHome(at[1].trim()).replace(/\$\{(\w+)\}|\$(\w+)/g, (whole, a, b) => vars[a ?? b] ?? whole);
-  if (!raw || /[$`]/.test(raw)) return fallback;
-  const abs = path.resolve(raw);
+  // The line's own assignments before `idx`, then `$V` / `${V}` / `~` expanded;
+  // null when anything unresolved is left.
+  const resolveAt = (idx, text) => {
+    const vars = {};
+    const sub = (t) => t.replace(/\$\{(\w+)\}|\$(\w+)/g, (whole, x, y) => vars[x ?? y] ?? whole);
+    for (const m of all(String.raw`${POS}(?:export${S}+)?([A-Za-z_][A-Za-z0-9_]*)=([^\s;&|]*)`)) {
+      if (m.index >= idx) break;
+      vars[m[1]] = sub(unquote(m[2]));
+    }
+    const out = sub(expandHome(text.trim()));
+    return !out || /[$`]/.test(out) ? null : path.resolve(out);
+  };
+  const abs = resolveAt(at.index, at[1]);
+  if (!abs) return fallback;
   if (isDir(abs)) return { dir: abs, main: isMainCheckout(abs) };
-  // Not there yet: its nearest existing ancestor, real, says where it will be.
+  // Not there yet. A cd that fails leaves the next command running where it
+  // was, so the target counts only when an earlier command of the line makes it:
+  // a `mkdir` of it or of a path under it, `git init <path>`, `git clone <src> <path>`.
+  const arg = (ws) => positional(ws).map((w) => unquote(w));
+  const made = [
+    ...all(String.raw`${POS}mkdir\b(${ARGS})`).map((m) => [m.index, arg(words(m[1]))]),
+    ...all(String.raw`${GIT}init\b(${ARGS})`).map((m) => [m.index, arg(words(m[1])).slice(-1)]),
+    ...all(String.raw`${GIT}clone\b(${ARGS})`).map((m) => [m.index, arg(words(m[1])).slice(1, 2)]),
+  ].filter(([i]) => i < at.index);
+  const created = made.some(([i, paths]) =>
+    paths.some((t) => {
+      const c = resolveAt(i, t);
+      return c && (c === abs || c.startsWith(abs + path.sep));
+    }),
+  );
+  if (!created) return fallback;
+  // Its nearest existing ancestor, real, says where it will be.
   let up = abs;
   while (!existsSync(up)) up = path.dirname(up);
   const where = path.join(realpathSync(up), path.relative(up, abs));

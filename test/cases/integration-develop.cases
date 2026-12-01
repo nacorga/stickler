@@ -185,10 +185,16 @@ ALLOW|@develop|git worktree add --no-track -b feat/x ../t origin/develop
 # checkout's business, whether or not the directory exists yet. Variables expand
 # only from assignments earlier in the line.
 ALLOW|@develop|mkdir -p /tmp/stickler-cd-elsewhere/shop && cd /tmp/stickler-cd-elsewhere/shop && git init -q && git checkout -q --detach
-ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere; cd $SP/shop && git checkout -q --detach
-ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere && cd ${SP}/shop && git checkout -q --detach
-ALLOW|@develop|export SP=/tmp/stickler-cd-elsewhere; cd "$SP/shop" && git checkout -b feat/x
-ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere; git -C $SP/shop checkout -b feat/x
+ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere; mkdir -p $SP/shop && cd $SP/shop && git checkout -q --detach
+ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere && mkdir -p ${SP}/shop/.claude && cd ${SP}/shop && git checkout -q --detach
+ALLOW|@develop|export SP=/tmp/stickler-cd-elsewhere; mkdir $SP/shop && cd "$SP/shop" && git checkout -b feat/x
+ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere; mkdir -p $SP/shop && git -C $SP/shop checkout -b feat/x
+ALLOW|@develop|git init -q /tmp/stickler-cd-elsewhere/r2 && cd /tmp/stickler-cd-elsewhere/r2 && git checkout -q --detach
+ALLOW|@develop|git clone -q . /tmp/stickler-cd-elsewhere/r3 && cd /tmp/stickler-cd-elsewhere/r3 && git checkout -q --detach
+BLOCK|@develop|cd /tmp/stickler-cd-elsewhere/typo; git checkout -b feat/x
+BLOCK|@develop|cd /tmp/stickler-cd-elsewhere/typo && git checkout -b feat/x
+BLOCK|@develop|mkdir -p /tmp/stickler-cd-elsewhere/other && cd /tmp/stickler-cd-elsewhere/typo; git checkout -b feat/x
+BLOCK|@develop|cd /tmp/stickler-cd-elsewhere/shop; mkdir -p /tmp/stickler-cd-elsewhere/shop && git checkout -b feat/x
 BLOCK|@develop|cd "$UNSET" && git checkout -b feat/x
 BLOCK|@develop|cd . && git checkout -b feat/x
 BLOCK|@develop|cd ./not-yet-there && git checkout -b feat/x
@@ -214,7 +220,8 @@ BLOCK|@develop|git revert HEAD
 BLOCK|@develop|git cherry-pick --continue
 # The same line-local repository takes its commit; the main checkout does not.
 ALLOW|@develop|SP=/tmp/stickler-cd-elsewhere; mkdir -p $SP/shop && cd $SP/shop && git init -q -b feat/cart && git commit -q --allow-empty -m x
-ALLOW|@develop|cd /tmp/stickler-cd-elsewhere/shop && git commit -m x
+ALLOW|@develop|cd /tmp && git commit -m x
+BLOCK|@develop|cd /tmp/stickler-cd-elsewhere/typo; git commit -m x
 BLOCK|@develop|cd "$UNSET" && git commit -m x
 BLOCK|@develop|cd . && git commit -m x
 BLOCK|@develop|cd ./not-yet-there && git commit -m x
