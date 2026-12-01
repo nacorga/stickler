@@ -166,6 +166,14 @@ describe("guard-dispatch.mjs", () => {
     for (const slice of ["8", "A", "D", "absent"]) expect(await decide(`Heavy: docs/plan.md ${slice}\n${whole}`), slice).toBe("deny");
     expect(await decide(`Heavy: docs/light.md A\n${whole}`)).toBe("deny");
     expect(await decide(`Heavy: docs/absent.md 9\n${whole}`)).toBe("deny");
+    // A plan missing where the path resolves is named as missing, not as unmarked:
+    // the plan may sit in a worktree whose line is already right.
+    const absent = await dispatch({ prompt: `Heavy: docs/absent.md 9\n${whole}`, model: "opus" });
+    expect(absent.permissionDecisionReason).toContain(`${path.join(dir, "docs/absent.md")} does not exist`);
+    expect(absent.permissionDecisionReason).toContain("absolute path");
+    expect(absent.permissionDecisionReason).not.toContain("has no line");
+    const unmarked = await dispatch({ prompt: `Heavy: docs/plan.md 8\n${whole}`, model: "opus" });
+    expect(unmarked.permissionDecisionReason).toContain('has no line for slice 8 that says "heavy"');
     const bare = await dispatch({ prompt: `Heavy: docs/plan.md\n${whole}`, model: "opus" });
     expect(bare.permissionDecision).toBe("deny");
     expect(bare.permissionDecisionReason).toContain("Heavy: <path> <slice>");
