@@ -11,7 +11,8 @@
  * every refusal is logged to ~/.claude/blocked-commands.log anyway. The one
  * place it reads a little further is the question "is the target the main
  * checkout?" (`mainCheckoutTarget`): a literal `cd` / `-C` path, with the
- * variables assigned earlier in the line expanded.
+ * variables assigned earlier in the line expanded. A target in another
+ * repository is judged by that repository's config, not the session's.
  *
  * Exit 0 allows; exit 2 refuses, with the reason on stderr for the model.
  */
@@ -30,7 +31,9 @@ try {
 const command = input?.tool_input?.command;
 if (!command) process.exit(0);
 
-let config;
+// The session's repository: what a refusal is recorded against. The rules
+// below read `config`, which is the target repository's when that is another.
+let sessionConfig;
 
 function refuse(reason, message) {
   try {
@@ -39,19 +42,17 @@ function refuse(reason, message) {
     appendFileSync(log, `[${new Date().toISOString()}] ${reason}\n  cmd: ${command}\n`);
   } catch {}
   // No hook event reports this refusal (harness fact 21): stickler watch hears it here.
-  recordRefusal(input, config, message, "guard-bash");
+  recordRefusal(input, sessionConfig, message, "guard-bash");
   writeErr(`${message}\n`);
   process.exit(2);
 }
 
 try {
-  config = loadConfig({ cwd: process.cwd() });
+  sessionConfig = loadConfig({ cwd: process.cwd() });
 } catch (e) {
   // Failing open would turn a typo in the config into a silent bypass.
   refuse("config", `BLOCKED: the stickler configuration is unusable, so no command is checked. Fix it first (Edit tool); the problems:\n${e.message}`);
 }
-const { branches, guard, gates } = config;
-
 /* -- matching helpers ------------------------------------------------------ */
 
 const S = String.raw`[ \t]`;
@@ -70,11 +71,6 @@ const names = (list) => (list.length ? list.join(", ") : "none");
 
 const succeeds = (dir, ...args) => git(dir, ...args) !== null;
 const isDir = (d) => existsSync(d) && statSync(d).isDirectory();
-
-const protectedBranches = branches.protected;
-const integration = branches.integration;
-const allowedBases = branches.allowedPrBases.map(glob);
-const baseAllowed = (b) => allowedBases.some((g) => g.test(b));
 
 /*
  * The hook runs in its own cwd, not necessarily the repository a command
@@ -95,6 +91,33 @@ function targetDir() {
   if (cd && isDir(expandHome(cd.trim()))) return expandHome(cd.trim());
   return ".";
 }
+
+// A command that reaches into another repository (`cd` or `-C`) is judged by
+// that repository's rules: its integration branch, its allowed bases, its
+// gates. A worktree of the session's own repository shares its git common
+// directory and keeps the session's config; a target in no repository does too.
+// A config that does not load there refuses, as it does in the session's own.
+const commonOf = (dir) => {
+  const c = git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  return c && realpathSync(c);
+};
+let config = sessionConfig;
+{
+  const target = targetDir();
+  const there = commonOf(target);
+  if (there && there !== commonOf(".")) {
+    try {
+      config = loadConfig({ cwd: target });
+    } catch (e) {
+      refuse("config", `BLOCKED: the stickler configuration of the repository this command targets (${target}) is unusable, so no command is checked. Fix it first (Edit tool); the problems:\n${e.message}`);
+    }
+  }
+}
+const { branches, guard, gates } = config;
+const protectedBranches = branches.protected;
+const integration = branches.integration;
+const allowedBases = branches.allowedPrBases.map(glob);
+const baseAllowed = (b) => allowedBases.some((g) => g.test(b));
 
 // A line that makes a repository and works in it (`SP=/x; mkdir -p $SP/r && cd
 // $SP/r && git init && git checkout --detach`) names a target that does not
