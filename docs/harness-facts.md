@@ -31,6 +31,7 @@ Fact 26 was read on 2026-11-23 from [hooks].
 Facts 27 and 28 were read on 2026-11-24 from [hooks] and [env-vars].
 Fact 29 was read on 2026-11-25 from [hooks], [permissions] and
 [permission-modes]=https://code.claude.com/docs/en/permission-modes.md.
+Fact 30 was observed on 2026-12-01 in local transcripts of Claude Code 2.1.333.
 
 | # | Fact | Status |
 |---|---|---|
@@ -62,6 +63,7 @@ Fact 29 was read on 2026-11-25 from [hooks], [permissions] and
 | 27 | A `UserPromptSubmit` hook adds context beside the prompt | VERIFIED |
 | 28 | `CLAUDE_PID` in a session's subprocesses; `SessionStart` sources; `SessionEnd` reasons and its 1.5-second budget | VERIFIED |
 | 29 | A `PreToolUse` hook's `"ask"` on Edit and Write prompts the user, with its reason | VERIFIED, in the default and auto modes; denied in `-p` with no one to answer; in `bypassPermissions` and `acceptEdits` NOT DOCUMENTED, held in both PROVED LIVE in `-p` mode |
+| 30 | A session's title in its transcript: `custom-title` and `ai-title` lines | NOT DOCUMENTED; observed, a fallback to `session_title` |
 
 ## 1. `${CLAUDE_PLUGIN_ROOT}` in hook commands: VERIFIED
 
@@ -1246,3 +1248,30 @@ hook answers `"ask"` to `Edit|Write`, asked to overwrite a file under
 left the file unchanged in all three, and the model read the hook's reason as
 the tool's error. So neither mode skips a hook's ask there; an interactive
 session in those modes is not proved.
+
+## 30. A session's title in its transcript: NOT DOCUMENTED
+
+stickler watch names each session in its sessions list and header by the
+title Claude Code shows for it (`lib/watch/title.mjs`).
+
+The documented source is `session_title`, which fact 23 lists among
+`SessionStart`'s input fields; nothing documents another hook carrying it,
+nor what it holds at the start of a new session, before any prompt has
+worded a title. It is the fallback.
+
+What a transcript holds is NOT DOCUMENTED (fact 24 for its path). Observed on
+2026-12-01 over the 248 transcripts of one machine: the generated title as
+`{"type":"ai-title","aiTitle":"…","sessionId":"…"}` and a `/rename` as
+`{"type":"custom-title","customTitle":"…","sessionId":"…"}`, each re-appended
+through the file, up to 2,676 title lines in one. The generated one goes on
+being re-appended after a rename: of the 49 transcripts with a
+`custom-title` line, 27 end on an `ai-title` line. Between two title lines
+there were up to 6,879,926 bytes, in transcripts up to 97,977,638 bytes. So
+the title is the last `customTitle` of the whole file, else its last
+`aiTitle`, and the file is read incrementally from an offset kept beside the
+watch log rather than by its tail.
+
+Not verified: whether `/rename` fires any hook. Watch reads the title at
+`SessionStart`, at each prompt and at each `Stop`, so a rename shows from the
+next of those; the generated title, worded during the first turn, from that
+turn's `Stop`.

@@ -17,7 +17,8 @@ html, body, #root { height: 100%; margin: 0; }
 .page { display: flex; flex-direction: column; height: 100%; }
 header { display: flex; align-items: center; gap: 14px; min-height: 57px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
 header .spacer { flex: 1; }
-header .repo { color: var(--muted); }
+header .title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .repo, header .branch { color: var(--muted); white-space: nowrap; }
 header .lost { color: var(--bad); }
 header button { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
 header button { cursor: pointer; }
@@ -44,9 +45,11 @@ main { flex: 1; display: flex; min-height: 0; }
 .sessions button { display: flex; flex-direction: column; gap: 2px; width: 100%; font: inherit; text-align: left; padding: 8px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; color: inherit; }
 .sessions button:hover { background: var(--bg); }
 .sessions button.chosen { border-color: var(--accent); background: #eef3fc; }
-.sessions .top { display: flex; justify-content: space-between; gap: 8px; }
-.sessions .start { font-weight: 600; }
-.sessions .checkout, .sessions .tasks { color: var(--muted); font-size: 12px; }
+.sessions .name { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sessions .meta { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.sessions .meta, .sessions .tasks { color: var(--muted); font-size: 12px; }
+.sessions .meta .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch { font-family: ui-monospace, monospace; }
 .sessions .state { font-size: 13px; font-weight: 400; gap: 6px; }
 .sessions .state .dot { width: 8px; height: 8px; }
 .feed { width: 400px; border-left: 1px solid var(--line); background: var(--card); overflow-y: auto; padding: 16px 20px; }
