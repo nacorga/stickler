@@ -50,6 +50,18 @@ describe("watch-pr.mjs checks", () => {
     });
   });
 
+  it("watches again when gh's watch ends on pending checks with none failed", () => {
+    // Issue 56: a first job registering more checks mid-watch made gh exit 8, read as RED.
+    const box = sandbox({ config: { branches: { integration: "develop" } } });
+    const pending = path.join(box.dir, "pending");
+    expect(watch(["2"], { box, env: { GH_STUB_WATCH_PENDING: pending, GH_STUB_FAILED: "[]" } })).toMatchObject({ status: 0, out: ["GREEN"] });
+  });
+
+  it("is UNSETTLED, not RED, when gh keeps failing with no check failed", () => {
+    const env = { GH_STUB_CHECKS_STATUS: "1", GH_STUB_FAILED: "[]", GH_STUB_VIEW: view({}), GH_STUB_CHECKS_STDERR: "HTTP 502" };
+    expect(watch(["2"], { env })).toMatchObject({ status: 1, out: ["UNSETTLED gh pr checks exited 1: HTTP 502"] });
+  });
+
   it("ends on the pull request's state while no check has registered", () => {
     // GitHub runs no check on a conflicting pull request: the wait must not outlast it.
     const noChecks = (box) => ({ box, env: { GH_STUB_FIRST_EMPTY: path.join(box.dir, "no", "such", "dir", "first") } });
