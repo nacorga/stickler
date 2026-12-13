@@ -8,7 +8,9 @@
  *                             is not one of `pr.ciBases`, RED and the failed or
  *                             cancelled checks at the first failure, MERGED and
  *                             the merge commit, CLOSED or CONFLICTING (also
- *                             while no check has registered yet)
+ *                             while no check has registered yet), UNSETTLED and
+ *                             gh's exit code when gh keeps failing with no
+ *                             check failed
  *   watch-pr.mjs <n> merged   MERGED and the merge commit, CLOSED, CONFLICTING
  *                             when another merge left it so, ORPHANED when its
  *                             branch moved past the merge, or RED and the failed
@@ -100,6 +102,23 @@ for (let waited = 0; ; waited += poll) {
   await sleep(poll);
 }
 
-const watched = ghRaw("pr", "checks", n, "--watch", "--fail-fast", "--interval", String(Math.max(1, Math.round(poll / 1000))));
-if (watched.status === 0) done("GREEN", 0);
-done(["RED", ...failedChecks()].join("\n"), 1);
+// gh's watch also ends non-zero with no check failed: 8 when checks are still
+// pending, as when a first job registers more of them mid-watch, or on an API
+// error. Only a failed or cancelled check is RED; otherwise watch again, and
+// after `strikeLimit` errors in a row that are not "pending", give up UNSETTLED.
+const strikeLimit = 3;
+for (let strikes = 0; ; ) {
+  const watched = ghRaw("pr", "checks", n, "--watch", "--fail-fast", "--interval", String(Math.max(1, Math.round(poll / 1000))));
+  if (watched.status === 0) done("GREEN", 0);
+  const failed = failedChecks();
+  if (failed.length) done(["RED", ...failed].join("\n"), 1);
+  strikes = watched.status === 8 ? 0 : strikes + 1;
+  if (strikes >= strikeLimit) {
+    const said = (watched.stderr || watched.error?.message || "").trim().split("\n").at(-1);
+    done(`UNSETTLED gh pr checks exited ${watched.status ?? watched.signal}${said ? `: ${said}` : ""}`, 1);
+  }
+  const view = JSON.parse(gh("pr", "view", n, "--json", "state,mergeable,mergeCommit") || "{}");
+  if (view.state === "MERGED") done(`MERGED ${view.mergeCommit?.oid ?? ""}`.trim(), 0);
+  gone(view);
+  await sleep(poll);
+}

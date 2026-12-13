@@ -8,6 +8,8 @@
 # `pr list --json isDraft` prints $GH_STUB_DRAFTS and fails when it is unset; `pr checks` prints $GH_STUB_CHECKS and exits $GH_STUB_CHECKS_STATUS (default
 # 0), except that with $GH_STUB_FIRST_EMPTY naming a file, its first call
 # answers "no checks reported" (every call does when the file cannot be created); `pr checks --json` prints $GH_STUB_FAILED.
+# `pr checks --watch` exits 8 ("pending") once first when $GH_STUB_WATCH_PENDING
+# names a file not yet there, and writes $GH_STUB_CHECKS_STDERR to stderr.
 case "$1 $2" in
   "pr view")
     case "$*" in
@@ -30,6 +32,14 @@ case "$1 $2" in
   "pr checks")
     case "$*" in
       *--json*) printf '%s\n' "$GH_STUB_FAILED" ;;
+      *--watch*)
+        if [ -n "$GH_STUB_WATCH_PENDING" ] && [ ! -e "$GH_STUB_WATCH_PENDING" ]; then
+          touch "$GH_STUB_WATCH_PENDING"
+          echo "7 pending" ; exit 8
+        fi
+        [ -z "$GH_STUB_CHECKS_STDERR" ] || echo "$GH_STUB_CHECKS_STDERR" >&2
+        printf '%s\n' "$GH_STUB_CHECKS"
+        exit "${GH_STUB_CHECKS_STATUS:-0}" ;;
       *)
         if [ -n "$GH_STUB_FIRST_EMPTY" ] && [ ! -e "$GH_STUB_FIRST_EMPTY" ]; then
           touch "$GH_STUB_FIRST_EMPTY" 2>/dev/null
