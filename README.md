@@ -144,7 +144,8 @@ The CLI is `node <plugin>/cli/stickler.mjs <command>`:
 - `worktree <branch> [<base>]` makes the worktree `claude -w` makes (cut from the
   fetched `origin/<branches.integration>`, or from the fetched `origin/<base>`
   when slices share a branch; `worktree.copy` copied, `worktree.install` run)
-  for a session the hook did not reach, and prints its path.
+  for a session the hook did not reach, and prints its path (under
+  `.claude/worktrees/`, where Claude Code re-enters it without a prompt).
 
 - `watch [--no-open]` starts the watch server when none runs, prints the
   page's address and opens it.

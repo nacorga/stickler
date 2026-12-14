@@ -3,7 +3,7 @@
  * SessionStart, off unless `worktree.prune`: removes the worktrees, and their
  * local branches, whose work is already merged. A session cleans up its own
  * worktree when it hears the merge, but one that ended first never does, so
- * merged worktrees pile up beside the main checkout.
+ * merged worktrees pile up under the main checkout.
  *
  * A worktree goes only when all of these hold:
  *   - it is on a branch, and neither the main checkout nor the one this
