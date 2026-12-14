@@ -91,7 +91,7 @@ not processed".
 
 The hook's input fields are NOT DOCUMENTED on the page read: `hooks/worktree-create.mjs`
 reads `name` and `cwd` from it. Proved live (§ 15): `claude -w wt-probe`
-created `<repo>-wt-probe` on branch `wt-probe` cut from `origin/main`. No matcher is supported;
+created `<repo>-wt-probe` (the sibling location stickler used then; it now creates `<main>/.claude/worktrees/<slug>`) on branch `wt-probe` cut from `origin/main`. No matcher is supported;
 the hook fires on every creation.
 
 Slice 6 without it (older Claude Code, `--tmux`): the repository's own

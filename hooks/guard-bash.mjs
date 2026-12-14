@@ -74,7 +74,7 @@ const isDir = (d) => existsSync(d) && statSync(d).isDirectory();
 
 /*
  * The hook runs in its own cwd, not necessarily the repository a command
- * targets: a worktree sits beside it, and a command reaches it with `cd` or
+ * targets: a worktree sits under it (or beside it, for older ones), and a command reaches it with `cd` or
  * `git -C`. The directory is the last `-C <path>`, else the last `cd`, else
  * the hook's own. One that does not resolve (an unexpanded variable, a
  * directory the line has yet to create) falls back and still checks: allowing

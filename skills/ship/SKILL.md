@@ -23,7 +23,7 @@ plugin lists each key with its default. Read the file once before stage 1.
    integration branch (`branches.integration`), make one with `EnterWorktree`
    and the name `<type>/<slug>`, `<type>` being the conventional-commit type
    the work will carry. The `WorktreeCreate` hook cuts the branch from a
-   fetched `origin/<integration>` in `../<repo>-<slug>`, copies
+   fetched `origin/<integration>` in `<main>/.claude/worktrees/<slug>`, copies
    `worktree.copy` and runs `worktree.install`. If the harness did not run it
    (`--worktree --tmux`, or Claude Code older than v2.1.300), run
    `node "${CLAUDE_PLUGIN_ROOT}/cli/stickler.mjs" worktree <name>`: it makes

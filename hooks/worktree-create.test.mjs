@@ -44,12 +44,12 @@ const lastLine = (r) => r.stdout.trim().split("\n").at(-1);
 describe("worktree-create.mjs", () => {
   const config = { branches: { integration: "develop" }, worktree: { install: "echo installed > installed.txt" } };
 
-  it("cuts the branch from the fetched integration branch, beside the main checkout, with no upstream", () => {
+  it("cuts the branch from the fetched integration branch, under the main checkout's .claude/worktrees, with no upstream", () => {
     const box = repoWithRemote(config);
     const r = create(box.repo, { name: "fix/where-to-look" });
     expect(r.status, r.stderr).toBe(0);
     const dir = lastLine(r);
-    expect(dir).toBe(path.join(box.dir, "repo-where-to-look"));
+    expect(dir).toBe(path.join(box.repo, ".claude", "worktrees", "where-to-look"));
     expect(existsSync(path.join(dir, "dev.txt"))).toBe(true);
     expect(box.git(dir, "rev-parse", "--abbrev-ref", "HEAD")).toBe("fix/where-to-look");
     expect(() => box.git(dir, "rev-parse", "--abbrev-ref", "@{upstream}")).toThrow();
@@ -80,7 +80,39 @@ describe("worktree-create.mjs", () => {
 
   it("is named from the main checkout when the session starts in another worktree", () => {
     const box = repoWithRemote(config);
-    expect(lastLine(create(box.wt, { name: "feat/from-wt" }))).toBe(path.join(box.dir, "repo-from-wt"));
+    expect(lastLine(create(box.wt, { name: "feat/from-wt" }))).toBe(path.join(box.repo, ".claude", "worktrees", "from-wt"));
+  });
+
+  it("adds .claude/worktrees/ to info/exclude once, and not when an ignore covers it", () => {
+    const box = repoWithRemote(config);
+    const exclude = path.join(box.repo, ".git", "info", "exclude");
+    create(box.repo, { name: "feat/a" });
+    create(box.repo, { name: "feat/b" });
+    expect(readFileSync(exclude, "utf8").split("\n").filter((l) => l === ".claude/worktrees/")).toHaveLength(1);
+    expect(box.git(box.repo, "status", "--porcelain", "--untracked-files=all")).not.toContain("worktrees");
+    const ignored = repoWithRemote(config);
+    writeFileSync(path.join(ignored.repo, ".gitignore"), ".claude/worktrees/\n");
+    create(ignored.repo, { name: "feat/c" });
+    expect(readFileSync(path.join(ignored.repo, ".git", "info", "exclude"), "utf8")).not.toContain(".claude/worktrees/");
+  });
+
+  it("fails the creation when the install fails, and removes the worktree and the branch it made", () => {
+    const box = repoWithRemote({ ...config, worktree: { install: "echo broken >&2; exit 3" } });
+    const r = create(box.repo, { name: "feat/broken" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("broken");
+    expect(r.stderr).toContain("failed");
+    expect(existsSync(path.join(box.repo, ".claude", "worktrees", "broken"))).toBe(false);
+    expect(box.git(box.repo, "worktree", "list")).not.toContain("broken");
+    expect(box.git(box.repo, "branch", "--list", "feat/broken")).toBe("");
+  });
+
+  it("keeps a branch that existed when its install fails", () => {
+    const box = repoWithRemote({ ...config, worktree: { install: "exit 1" } });
+    box.git(box.repo, "branch", "kept", "main");
+    expect(create(box.repo, { name: "kept" }).status).toBe(1);
+    expect(box.git(box.repo, "branch", "--list", "kept")).toContain("kept");
+    expect(box.git(box.repo, "worktree", "list")).not.toContain("kept");
   });
 
   it("fails the creation with no name, outside git, and on an unusable config", () => {
