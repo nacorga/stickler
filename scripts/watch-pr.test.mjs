@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STUBS, sandbox } from "../test/cases-runner.mjs";
@@ -129,5 +130,40 @@ describe("watch-pr.mjs merged", () => {
     });
     expect(r.stdout).toBe("");
     expect(r.error?.code).toBe("ETIMEDOUT");
+  });
+
+  // Issue 62: a cleanup removes the merged worktree before the next poll.
+  describe("when a directory is removed while it waits", () => {
+    /** Runs from `cwd` with a gh that removes `cwd` at the first `pr view`, and shows the merge from the second on. */
+    const removing = (box, cwd) => {
+      boxes.push(box);
+      const bin = path.join(box.dir, "bin");
+      mkdirSync(bin);
+      const script = `#!/bin/sh
+case "$1 $2" in
+  "pr view")
+    if [ -e "${bin}/seen" ]; then echo '${view({ state: "MERGED", mergeCommit: { oid: "m3rge" } })}'
+    else touch "${bin}/seen"; rm -rf "${cwd}"; echo '${view({})}'; fi ;;
+  *) echo "[]" ;;
+esac
+`;
+      writeFileSync(path.join(bin, "gh"), script, { mode: 0o755 });
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, STICKLER_POLL_MS: "20" };
+      return spawnSync(process.execPath, [SCRIPT, "2", "merged"], { cwd, encoding: "utf8", timeout: 20000, env });
+    };
+
+    it("is still MERGED when it was the worktree it was started in", () => {
+      const box = sandbox({ config: {} });
+      const r = removing(box, box.wt);
+      expect(r.stderr).toBe("");
+      expect(r).toMatchObject({ status: 0, stdout: "MERGED m3rge\n" });
+    });
+
+    it("says so when the whole repository is gone", () => {
+      const box = sandbox({ config: {} });
+      const r = removing(box, box.repo);
+      expect(r.stderr).toBe("");
+      expect(r).toMatchObject({ status: 1, stdout: `UNREAD could not run gh from ${box.commonDir}: it was removed, or gh is not installed\n` });
+    });
   });
 });

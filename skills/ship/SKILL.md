@@ -71,10 +71,12 @@ plugin lists each key with its default. Read the file once before stage 1.
    running the same command again passes.
 6. **CI.** `node "${CLAUDE_PLUGIN_ROOT}/scripts/watch-pr.mjs" <n>` in the
    background: it prints `GREEN`, `NO CI`, `RED` with the failed checks,
-   `CONFLICTING`, `MERGED`, `CLOSED` or `UNSETTLED`, and its exit wakes the
-   session. Red: read the failed log, fix on this branch, stages 4 to 6 again.
+   `CONFLICTING`, `MERGED`, `CLOSED`, `UNSETTLED` or `UNREAD`, and its exit
+   wakes the session. Red: read the failed log, fix on this branch, stages 4 to
+   6 again.
    `UNSETTLED`: gh kept failing with no check failed; read its message and
-   watch again once gh answers.
+   watch again once gh answers. `UNREAD`: gh could not be started, because the
+   repository was removed or gh is not installed; stop with that line.
    `CONFLICTING`: GitHub runs no check on a conflicting pull request, so none
    will register; rebase on `origin/<integration>`, stage 4 again,
    `git push --force-with-lease`, and watch again. `MERGED` or `CLOSED`: the
