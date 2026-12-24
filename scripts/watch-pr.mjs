@@ -16,6 +16,11 @@
  *                             branch moved past the merge, or RED and the failed
  *                             or cancelled checks when one fails while it waits
  *
+ * While it waits, either mode ends UNREAD when gh cannot be started at all: the
+ * repository was removed, or gh is not installed. gh and git run from the common git directory
+ * and not from the worktree the watcher was started in, because a cleanup may
+ * remove a merged worktree before the poll that would report the merge.
+ *
  * Three holes of a bare `gh pr checks --watch` are closed here: before the first
  * run registers it exits at once with "no checks reported"; without --fail-fast
  * it waits for the slowest job before reporting a failure GitHub already shows;
@@ -28,7 +33,7 @@
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ConfigError, loadConfig } from "../lib/config.mjs";
-import { glob, run } from "../lib/git.mjs";
+import { git, glob, run } from "../lib/git.mjs";
 import { writeOut } from "../lib/stdio.mjs";
 
 const [n, mode] = process.argv.slice(2);
@@ -48,7 +53,8 @@ try {
 
 const poll = Number(process.env.STICKLER_POLL_MS) || 15000;
 const registerLimit = Number(process.env.STICKLER_REGISTER_MS) || 900000; // 15 minutes
-const gh = (...args) => run("gh", args, config.root);
+const from = git(config.root, "rev-parse", "--path-format=absolute", "--git-common-dir") ?? config.root;
+const gh = (...args) => run("gh", args, from);
 const done = (line, code) => {
   writeOut(`${line}\n`);
   process.exit(code);
@@ -56,7 +62,11 @@ const done = (line, code) => {
 
 // gh exits non-zero on "no checks reported" and on failed checks: read what it
 // says, not its status.
-const ghRaw = (...args) => spawnSync("gh", args, { cwd: config.root, encoding: "utf8" });
+const ghRaw = (...args) => {
+  const r = spawnSync("gh", args, { cwd: from, encoding: "utf8" });
+  if (r.error?.code === "ENOENT") done(`UNREAD could not run gh from ${from}: it was removed, or gh is not installed`, 1);
+  return r;
+};
 /** The failed and cancelled checks, one per line: name, bucket, link. */
 const failedChecks = () => {
   const checks = JSON.parse(ghRaw("pr", "checks", n, "--json", "name,bucket,link").stdout.trim() || "[]");
@@ -74,7 +84,7 @@ if (mode === "merged") {
     if (view.state === "MERGED") {
       // A commit pushed after the merge reaches nothing and shows in no listing:
       // the branch's tip on GitHub must be the merged head.
-      const tip = run("git", ["ls-remote", "origin", `refs/heads/${view.headRefName}`], config.root)?.split(/\s/)[0];
+      const tip = run("git", ["ls-remote", "origin", `refs/heads/${view.headRefName}`], from)?.split(/\s/)[0];
       if (tip && tip !== view.headRefOid) done(`ORPHANED origin/${view.headRefName} is at ${tip}, past the merged head ${view.headRefOid}`, 1);
       done(`MERGED ${view.mergeCommit?.oid ?? ""}`.trim(), 0);
     }

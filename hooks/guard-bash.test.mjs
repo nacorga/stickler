@@ -261,7 +261,8 @@ describe("a push needs the gates", { timeout: 30000 }, () => {
   });
 });
 
-describe("a command that reaches into another repository", () => {
+// The same budget for the same reason: several sandboxes, and a hook run per line.
+describe("a command that reaches into another repository", { timeout: 30000 }, () => {
   const a = sandbox({ config: { branches: { allowedPrBases: ["main", "stage"] } } }); // integration main
   const b = sandbox({ config: { branches: { integration: "develop", allowedPrBases: ["develop"] } } });
   const bad = sandbox({ config: { branches: { integration: 3 } } });
